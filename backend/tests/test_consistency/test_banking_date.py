@@ -89,6 +89,21 @@ def test_validate_ifsc_invalid():
     assert "violates 11-character structural pattern" in ifsc_res.evidence
 
 
+def test_validate_ifsc_ocr_o_zero_alternative_is_inconclusive():
+    fields = {
+        "ifsc": ["ORINO004321"],
+        "_field_locations": {
+            "ifsc": [
+                {"value": "ORINO004321", "confidence": 0.82, "page": 0, "bbox": [143, 262, 129, 13]},
+            ]
+        },
+    }
+    results = validate_date_and_banking(fields)
+    ifsc_res = next(r for r in results if r.name == "ifsc_validation")
+    assert ifsc_res.status == "inconclusive"
+    assert "ORIN0004321" in ifsc_res.evidence
+
+
 def test_validate_bank_transactions_clean():
     fields = {
         "opening_balance": ["10000.00"],
@@ -129,3 +144,24 @@ def test_validate_bank_transactions_running_balance_mismatch():
     bank_res = next(r for r in results if r.name == "bank_statement_balance_consistency")
     assert bank_res.status == "suspicious"
     assert "previous balance 10000.00" in bank_res.evidence
+
+
+def test_ambiguous_transaction_amount_is_inconclusive():
+    fields = {
+        "opening_balance": ["1000.00"],
+        "closing_balance": ["100.00"],
+        "_bank_transactions": [
+            {
+                "date": "25/11/2026",
+                "description": "Payment",
+                "debit": "9O0.00",
+                "credit": "0.00",
+                "balance": "100.00",
+                "page": 0,
+            }
+        ],
+    }
+    results = validate_date_and_banking(fields)
+    bank_res = next(r for r in results if r.name == "bank_statement_balance_consistency")
+    assert bank_res.status == "inconclusive"
+    assert bank_res.score == 0.0

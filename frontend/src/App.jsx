@@ -6,6 +6,7 @@ import { UploadPanel } from "./components/UploadPanel";
 import { RiskOverview } from "./components/RiskOverview";
 import { EvidenceSummary } from "./components/EvidenceSummary";
 import { FindingsPanel } from "./components/FindingsPanel";
+import { Verification } from "./components/Verification";
 import { FieldsAndWarnings } from "./components/FieldsAndWarnings";
 import { DocumentViewer } from "./components/DocumentViewer";
 import { PrintableReport } from "./components/PrintableReport";
@@ -224,7 +225,9 @@ export function App() {
             <EvidenceSummary result={result} />
 
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-              <div className="xl:col-span-5 space-y-6">
+              <div className="xl:col-span-5 min-w-0 space-y-6">
+                <Verification result={result} onLocate={handleLocateField}
+                  page={result.pages?.find(p => p.page === currentPage)} />
                 <FindingsPanel
                   findings={result.findings || []}
                   selectedFindingIndex={selectedFindingIndex}
@@ -238,7 +241,7 @@ export function App() {
                 />
               </div>
 
-              <div className="xl:col-span-7">
+              <div className="xl:col-span-7 min-w-0 xl:sticky xl:top-3">
                 <DocumentViewer
                   pages={result.pages || []}
                   findings={result.findings || []}

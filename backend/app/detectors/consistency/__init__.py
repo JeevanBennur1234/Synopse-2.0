@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from app.detectors.consistency.arithmetic import has_low_field_confidence, validate_invoice_arithmetic
+from app.detectors.consistency.arithmetic import has_low_field_confidence, parse_decimal_candidate, validate_invoice_arithmetic
 from app.detectors.consistency.banking_date import validate_date_and_banking
 from app.detectors.consistency.gstin import validate_gstin_candidates
 from app.detectors.consistency.qr import validate_qr_consistency
@@ -55,6 +55,30 @@ def _is_ocr_sourced(
                 return True
 
     return not native_pages
+
+
+def _ocr_evidence_is_uncertain(
+    field_keys: tuple[str, ...],
+    fields: dict[str, Any],
+) -> bool:
+    """Return True only for low-confidence, ambiguous or conflicting OCR evidence."""
+    locations = fields.get("_field_locations")
+    if not isinstance(locations, dict):
+        return True
+    found = False
+    for key in field_keys:
+        items = locations.get(key, [])
+        items = items if isinstance(items, list) else [items]
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            found = True
+            if item.get("status") in ("ambiguous", "unresolved"):
+                return True
+            confidence = item.get("confidence")
+            if isinstance(confidence, (int, float)) and float(confidence) < 0.65:
+                return True
+    return not found
 
 
 def _unconfirmed_ocr_identifier(finding: DetectorResult) -> DetectorResult:
@@ -173,9 +197,14 @@ class ConsistencyDetector:
                 and len(fields.get("subtotal", [])) == len(fields.get("total", [])) == 1
             ):
                 try:
-                    sub, total = (Decimal(fields[k][0].replace(",", "")) for k in ("subtotal", "total"))
-                    expected = sub * (1 + (Decimal(rate[1]) + Decimal(rate[2])) / 100)
-                    if total - expected > 1 and not re.search(
+                    sub = parse_decimal_candidate(fields["subtotal"][0])
+                    total = parse_decimal_candidate(fields["total"][0])
+                    expected = (
+                        sub * (1 + (Decimal(rate[1]) + Decimal(rate[2])) / 100)
+                        if sub is not None
+                        else None
+                    )
+                    if total is not None and expected is not None and total - expected > 1 and not re.search(
                         r"\b(?:cess|surcharge|freight|shipping|rounding|other charges)\b", ocr_text, re.I
                     ):
                         boxes = [
@@ -204,8 +233,37 @@ class ConsistencyDetector:
             for i, f in enumerate(findings):
                 if f.status == "suspicious" and f.name in ("gstin_validation", "ifsc_validation"):
                     key = ("gstin",) if f.name == "gstin_validation" else ("ifsc",)
-                    if _is_ocr_sourced(f, key, fields, ocr_pages, native_pages):
-                        findings[i] = _unconfirmed_ocr_identifier(f)
+                    if (
+                        _is_ocr_sourced(f, key, fields, ocr_pages, native_pages)
+                        and _ocr_evidence_is_uncertain(key, fields)
+                    ):
+                        findings[i] = f.model_copy(
+                            update={
+                                "status": "inconclusive",
+                                "score": 0.0,
+                                "confidence": 0.0,
+                                "evidence": "OCR-extracted identifier failed structural validation; verify characters against the original image before concluding tampering.",
+                            }
+                        )
+                elif f.status == "suspicious" and f.name in ("calendar_date_validity", "date_chronology"):
+                    if _is_ocr_sourced(
+                        f,
+                        ("dates", "invoice_date", "due_date"),
+                        fields,
+                        ocr_pages,
+                        native_pages,
+                    ) and _ocr_evidence_is_uncertain(
+                        ("dates", "invoice_date", "due_date"),
+                        fields,
+                    ):
+                        findings[i] = f.model_copy(
+                            update={
+                                "status": "inconclusive",
+                                "score": 0.0,
+                                "confidence": 0.0,
+                                "evidence": "OCR-extracted date evidence is uncertain; verify the calendar date against the original document before concluding tampering.",
+                            }
+                        )
         return findings
 
 

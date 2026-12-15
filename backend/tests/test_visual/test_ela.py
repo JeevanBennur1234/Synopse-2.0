@@ -198,6 +198,30 @@ def test_ela_benign_recompression_not_flagged(tmp_path: Path) -> None:
         assert not res.boxes
 
 
+
+def test_ela_localizes_low_quality_invoice_splice() -> None:
+    dataset = Path(__file__).resolve().parents[3] / "dataset"
+    clean = dataset / "clean" / "invoice_clean_01.jpg"
+    tampered = dataset / "tampered" / "invoice_tampered_visual_ela.jpg"
+    detector = ELADetector()
+
+    control = detector.analyze(clean, [clean], {})[0]
+    assert control.status in ("passed", "inconclusive")
+    assert control.boxes == []
+
+    finding = detector.analyze(tampered, [tampered], {})[0]
+    assert finding.status == "suspicious"
+    # The manifest annotates the pasted rectangle at (695, 994), size 475x68.
+    assert any(
+        box.page == 0
+        and box.x < 1170
+        and box.x + box.w > 695
+        and box.y < 1062
+        and box.y + box.h > 994
+        for box in finding.boxes
+    )
+
+
 def test_jpeg_aligned_pass_localizes_extra_invoice_splice():
     source = (
         Path(__file__).resolve().parents[3]

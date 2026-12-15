@@ -1,0 +1,13 @@
+# Optional CPU-compatible PaddleOCR environment (install into backend/.venv-paddle)
+# Keep separate from backend/.venv because paddlepaddle==2.6.2 requires protobuf<=3.20.2.
+-r requirements.txt
+paddlepaddle==2.6.2
+paddleocr==2.10.0
+protobuf==3.20.2
+opencv-contrib-python==4.10.0.84
+shapely==2.2.0
+pyclipper==1.4.0
+albucore==0.0.24
+albumentations==2.0.8
+rapidFuzz==3.14.7
+python-docx==1.2.0

@@ -1,0 +1,23 @@
+file,label,status,risk,score,review,flags,rows,table,total_check,engines,pages,previews,seconds,error,cleanup
+bank_statement_clean_01.pdf,clean,completed,low,1.5,False,,0,,inconclusive,native_pdf,2,2,7.19,,Verified separately
+invoice_clean_01.jpg,clean,completed,low,1.98,True,,3,resolved,passed,paddle+tesseract,1,1,35.53,,Verified separately
+invoice_clean_01.png,clean,completed,low,1.88,True,,3,resolved,passed,paddle+tesseract,1,1,21.41,,Verified separately
+invoice_clean_gst_01.pdf,clean,completed,low,1.5,False,,3,resolved,passed,native_pdf,1,1,5.2,,Verified separately
+invoice_scanned_clean_01.pdf,clean,completed,low,1.89,True,,3,resolved,passed,paddle+tesseract,1,1,22.62,,Verified separately
+extra_invoice_clean_igst.pdf,clean,completed,low,1.5,True,,2,partial,passed,native_pdf,1,1,3.11,,Verified separately
+extra_invoice_clean_photo.jpg,clean,completed,low,1.88,True,,0,unavailable,passed,paddle+tesseract,1,1,18.08,,Verified separately
+extra_invoice_clean_receipt.png,clean,completed,low,1.88,True,,0,unavailable,passed,paddle+tesseract,1,1,24.8,,Verified separately
+extra_statement_clean_2p.pdf,clean,completed,low,1.5,False,,0,,inconclusive,native_pdf,2,2,4.83,,Verified separately
+extra_invoice_tampered_gstin_checksum.pdf,tampered,completed,medium,44.0,True,gstin_validation,2,partial,passed,native_pdf,1,1,3.19,,Verified separately
+extra_invoice_tampered_igst_mix.pdf,tampered,completed,medium,39.0,True,gst_jurisdiction_consistency,2,partial,passed,native_pdf,1,1,2.62,,Verified separately
+extra_invoice_tampered_metadata_gimp.png,tampered,completed,medium,16.88,True,image_metadata,0,unavailable,passed,paddle+tesseract,1,1,27.61,,Verified separately
+extra_invoice_tampered_visual_ela_splice.jpg,tampered,completed,high,71.64,True,noise_inconsistency|invoice_arithmetic_consistency,0,unavailable,suspicious,paddle+tesseract,1,1,80.28,,Verified separately
+bank_statement_tampered_balance.pdf,tampered,completed,medium,41.5,True,bank_statement_balance_consistency,0,,inconclusive,native_pdf,2,2,5.3,,Verified separately
+invoice_scanned_tampered_total.pdf,tampered,completed,medium,41.78,True,invoice_arithmetic_consistency,3,resolved,suspicious,paddle+tesseract,1,1,37.95,,Verified separately
+invoice_tampered_grand_total.pdf,tampered,completed,medium,41.5,True,invoice_arithmetic_consistency,3,resolved,suspicious,native_pdf,1,1,3.72,,Verified separately
+invoice_tampered_invalid_gstin.pdf,tampered,completed,medium,44.0,True,gstin_validation,3,resolved,passed,native_pdf,1,1,2.28,,Verified separately
+invoice_tampered_metadata_edited.jpg,tampered,completed,medium,26.25,True,image_metadata,3,resolved,passed,paddle+tesseract,1,1,30.95,,Verified separately
+invoice_tampered_tax_mismatch.pdf,tampered,completed,medium,41.5,True,cgst_sgst_symmetry,3,resolved,passed,native_pdf,1,1,3.72,,Verified separately
+invoice_tampered_visual_copy_move.png,tampered,completed,medium,24.38,True,copy_move,3,partial,inconclusive,paddle+tesseract,1,1,20.52,,Verified separately
+invoice_tampered_visual_ela.jpg,tampered,completed,high,72.35,True,ela|noise_inconsistency|invoice_arithmetic_consistency,3,resolved,suspicious,paddle+tesseract,1,1,56.39,,Verified separately
+invoice_tampered_visual_noise.png,tampered,completed,high,75.57,True,noise_inconsistency|invoice_arithmetic_consistency,3,resolved,suspicious,paddle+tesseract,1,1,33.92,,Verified separately

@@ -54,6 +54,7 @@ class PageResult(BaseModel):
     words: list[Word]
     method: Literal["native_pdf", "ocr"]
     preview_url: str
+    engines_used: list[str] = Field(default_factory=list)
 
 class EngineRun(BaseModel):
     engine: str
@@ -64,6 +65,10 @@ class JobResult(BaseModel):
     job_id: str
     status: Literal["queued", "running", "completed", "failed"]
     review_required: bool = False
+    verification_coverage: float = Field(default=0.0, ge=0.0, le=1.0)
+    line_items: list[dict] = Field(default_factory=list)
+    table_status: str | None = None
+    manual_review_reasons: list[str] = Field(default_factory=list)
     check_status_counts: dict[str, int] = Field(default_factory=dict)
     risk_score: float | None = None
     risk_level: Literal["low", "medium", "high", "inconclusive"]

@@ -40,6 +40,8 @@ def test_pdf_and_cache_control_headers():
     assert job["status"] == "completed"
     assert job["fields"]["total"] == ["11800"]
     assert job["risk_score"] is None
+    assert job["review_required"] is True
+    assert job["manual_review_reasons"]
 
     page_res = client.get(job["pages"][0]["preview_url"])
     assert page_res.status_code == 200

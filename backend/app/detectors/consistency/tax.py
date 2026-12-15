@@ -11,7 +11,7 @@ Validates:
 from __future__ import annotations
 
 import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from app.detectors.consistency.arithmetic import (
@@ -57,16 +57,17 @@ def _parse_tax_rate(raw: Any) -> Decimal | None:
     val_str = str(raw).strip()
     if not val_str:
         return None
-    cleaned = re.sub(r"[^\d.]", "", val_str)
-    if not cleaned:
+    if val_str.endswith("%"):
+        val_str = val_str[:-1].strip()
+    if not re.fullmatch(r"\d+(?:\.\d{1,2})?", val_str):
         return None
     try:
-        rate = Decimal(cleaned)
+        rate = Decimal(val_str)
         # If passed as 0.18, convert to 18%
         if Decimal("0.0") < rate < Decimal("1.0"):
             rate = rate * Decimal("100")
         return rate
-    except Exception:
+    except InvalidOperation:
         return None
 
 
@@ -281,15 +282,17 @@ def validate_tax_consistency(fields: dict[str, Any]) -> list[DetectorResult]:
     raw_rate = fields.get("tax_rate") or fields.get("gst_rate")
     extracted_rate: Decimal | None = None
     has_mixed_rates = False
-    if isinstance(raw_rate, list) and raw_rate:
-        parsed_rates = [r for r in (_parse_tax_rate(item) for item in raw_rate) if r is not None]
+    rate_candidates = raw_rate if isinstance(raw_rate, list) else ([raw_rate] if raw_rate is not None else [])
+    unresolved_rate = bool(
+        rate_candidates and any(_parse_tax_rate(item) is None for item in rate_candidates)
+    )
+    if rate_candidates:
+        parsed_rates = [r for r in (_parse_tax_rate(item) for item in rate_candidates) if r is not None]
         distinct_rates = set(parsed_rates)
         if len(distinct_rates) > 1:
             has_mixed_rates = True
-        elif len(distinct_rates) == 1:
+        elif len(distinct_rates) == 1 and not unresolved_rate:
             extracted_rate = parsed_rates[0]
-    elif raw_rate is not None and not isinstance(raw_rate, list):
-        extracted_rate = _parse_tax_rate(raw_rate)
 
     total_tax = Decimal("0.00")
     tax_count = 0
@@ -308,8 +311,30 @@ def validate_tax_consistency(fields: dict[str, Any]) -> list[DetectorResult]:
     if cess_status == "resolved" and cess is not None:
         total_tax += cess
 
+    unresolved_tax = any(
+        status in ("ambiguous", "unresolved", "conflicting") and candidates
+        for candidates, status in (
+            (cgst_cands, cgst_status),
+            (sgst_cands, sgst_status),
+            (utgst_cands, utgst_status),
+            (igst_cands, igst_status),
+            (cess_cands, cess_status),
+        )
+    )
+
     if sub_status == "resolved" and subtotal is not None and subtotal > Decimal("0.00") and tax_count > 0:
-        if has_mixed_rates:
+        if unresolved_tax or unresolved_rate:
+            results.append(
+                DetectorResult(
+                    name="tax_rate_arithmetic",
+                    score=0.0,
+                    confidence=0.0,
+                    status="inconclusive",
+                    evidence="Ambiguous or unreadable tax values/rates were not used for tax arithmetic.",
+                    boxes=tax_boxes,
+                )
+            )
+        elif has_mixed_rates:
             results.append(
                 DetectorResult(
                     name="tax_rate_arithmetic",

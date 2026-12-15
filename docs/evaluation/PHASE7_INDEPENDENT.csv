@@ -1,0 +1,7 @@
+file,label,status,risk,score,review,flags,rows,table,total_check,engines,pages,previews,seconds,error
+independent_invoice_01.pdf,clean,completed,low,1.5,False,,0,,passed,native_pdf,1,1,4.61,
+independent_invoice_02.pdf,clean,completed,low,1.5,False,,0,,passed,native_pdf,1,1,4.36,
+independent_invoice_03.pdf,clean,completed,low,1.5,False,,0,,passed,native_pdf,1,1,2.7,
+independent_invoice_04.pdf,tampered,completed,medium,41.5,True,invoice_arithmetic_consistency,0,,suspicious,native_pdf,1,1,3.49,
+independent_invoice_05.pdf,tampered,completed,medium,41.5,True,invoice_arithmetic_consistency,0,,suspicious,native_pdf,1,1,10.62,
+independent_invoice_06.pdf,tampered,completed,medium,41.5,True,invoice_arithmetic_consistency,0,,suspicious,native_pdf,1,1,7.99,
