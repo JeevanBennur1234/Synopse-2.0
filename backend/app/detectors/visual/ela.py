@@ -121,6 +121,47 @@ def _boxes_overlap(
     )
 
 
+def _background_error_regions(
+    error_map: np.ndarray,
+    gray: np.ndarray,
+    sat: np.ndarray,
+    suppressed: np.ndarray,
+    block_size: int,
+) -> list[tuple[int, int, int, int]]:
+    """Find sustained recompression error in light background away from ink."""
+    rows, cols = suppressed.shape
+    blocks = (rows, block_size, cols, block_size)
+    ink = cv2.dilate((gray < 230).astype(np.uint8), np.ones((7, 7), dtype=np.uint8))
+    background = (ink == 0) & (sat < 20)
+    background = background[: rows * block_size, : cols * block_size].reshape(blocks)
+    error = error_map[: rows * block_size, : cols * block_size].reshape(blocks)
+
+    count = background.sum(axis=(1, 3))
+    error_fraction = (
+        ((error >= 1.0) & background).sum(axis=(1, 3)) / np.maximum(count, 1)
+    ).astype(np.float32)
+    local_background = cv2.medianBlur(error_fraction, 5)
+    candidates = (
+        (count >= 0.65 * block_size**2)
+        & (error_fraction >= 0.15)
+        & (error_fraction - local_background >= 0.10)
+        & ~suppressed
+    ).astype(np.uint8)
+
+    # Clipped page borders can create long, narrow compression artifacts.
+    candidates[:2, :] = candidates[-2:, :] = 0
+    candidates[:, :2] = candidates[:, -2:] = 0
+
+    # Require coherent runs so isolated glyph halos do not produce alerts.
+    runs = np.zeros_like(candidates)
+    for shape in ((1, 5), (5, 1)):
+        runs |= cv2.morphologyEx(
+            candidates, cv2.MORPH_OPEN, np.ones(shape, dtype=np.uint8)
+        )
+    _, _, stats, _ = cv2.connectedComponentsWithStats(runs, connectivity=8)
+    return [(int(x), int(y), int(w), int(h)) for x, y, w, h, _ in stats[1:]]
+
+
 def _analyze_single_image(
     img_path: Path,
     page_idx: int,
@@ -293,6 +334,31 @@ def _analyze_single_image(
             f"{overlap_note}"
         )
         return score, confidence, "suspicious", boxes, detail
+
+    if q90_map is not None:
+        for bx, by, bw, bh in _background_error_regions(
+            q90_map, gray, sat, suppressed, block_size
+        ):
+            box = _clamp_box(
+                int(round(bx * block_size * scale_x)),
+                int(round(by * block_size * scale_y)),
+                max(1, int(round(bw * block_size * scale_x))),
+                max(1, int(round(bh * block_size * scale_y))),
+                page_w,
+                page_h,
+                page_idx,
+            )
+            if box is not None:
+                boxes.append(box)
+        if boxes:
+            return (
+                0.42,
+                0.50,
+                "suspicious",
+                boxes,
+                f"Page {page_idx}: localized JPEG recompression error persists across "
+                f"{len(boxes)} region(s) of light background away from text edges.",
+            )
 
     zero_frac = float(np.mean(q90_map < 0.5)) if q90_map is not None else 1.0
     # Weak or zero-inflated evidence cannot establish clean authenticity; return inconclusive.
