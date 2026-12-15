@@ -145,6 +145,18 @@ def test_tax_rate_arithmetic_explicit_rate_mismatch():
     assert "Tax amount discrepancy" in rate_res.evidence
 
 
+def test_tax_rate_with_ocr_letter_confusion_is_inconclusive():
+    fields = {
+        "subtotal": ["1000.00"],
+        "tax_rate": ["1O%"],
+        "cgst": ["5.00"],
+        "sgst": ["5.00"],
+    }
+    rate_res = next(r for r in validate_tax_consistency(fields) if r.name == "tax_rate_arithmetic")
+    assert rate_res.status == "inconclusive"
+    assert rate_res.score == 0.0
+
+
 def test_tax_rate_no_explicit_rate_does_not_assume_18():
     # 5% tax invoice
     fields = {

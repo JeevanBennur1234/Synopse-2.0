@@ -1,0 +1,43 @@
+const {chromium}=require(process.env.PW_CORE || 'playwright-core');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ try {
+ const page=await browser.newPage({viewport:{width:1440,height:940}});
+ page.on('pageerror',e=>console.error('PAGE ERROR',e.message));
+ page.setDefaultTimeout(12000);
+ await page.goto('http://127.0.0.1:18762/');
+ const click=name=>page.getByRole('button',{name,exact:true}).first().click();
+ await page.locator('input[type=file]').first().setInputFiles('dataset/tampered/invoice_scanned_tampered_total.pdf');
+ await click('Analyze Document');
+ await page.getByRole('region',{name:'Verification workspace'}).waitFor({timeout:155000});
+ const section=page.getByRole('region',{name:'Verification workspace'});
+ console.log((await section.innerText()).slice(0,750));
+ await click('Items');
+ assert.equal(await section.locator('tbody tr').count(),3);
+ await section.locator('tbody button').first().click();
+ await page.getByTestId('source-marker').waitFor();
+ await click('Fields');
+ await section.locator('article button').first().click();
+ await page.getByTestId('source-marker').waitFor();
+ await click('Text');
+ assert.ok((await section.locator('pre').innerText()).length>50);
+ await page.getByLabel('Text boxes',{exact:true}).check();
+ assert.ok(await page.locator('svg rect[stroke="#0284c7"]').count()>10);
+ await page.getByLabel('Finding heatmap',{exact:true}).check();
+ await click('Checks');
+ await click('Export Report');
+ const [download]=await Promise.all([page.waitForEvent('download'),click('Download JSON')]);
+ const report=JSON.parse(require('node:fs').readFileSync(await download.path(),'utf8'));
+ assert.equal(report.line_items.length,3);
+ assert.ok(report.review_required);
+ assert.ok(report.pages[0].engines_used.includes('paddle'));
+ console.log('EXPORT',report.risk_level,report.fields.total,report.pages[0].engines_used);
+ await page.getByLabel('Close report preview').click();
+ await page.setViewportSize({width:390,height:844});
+ await click('Items');
+ console.log('mobile width',await page.evaluate(()=>document.documentElement.scrollWidth));
+ assert.equal((await page.request.delete('http://127.0.0.1:18762/api/jobs/'+report.job_id)).status(),200);
+ console.log('browser checks passed');
+ } finally {await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -22,6 +22,9 @@ export function DocumentViewer({
   highlightedBox,
   onSelectBox,
 }) {
+  const [wordsVisible, setWordsVisible] = useState(false);
+  const [heatVisible, setHeatVisible] = useState(false);
+  const marker = useRef(null);
   const [zoom, setZoom] = useState(1.0);
   const [showOverlays, setShowOverlays] = useState(true);
   const [displaySize, setDisplaySize] = useState({ width: 0, height: 0 });
@@ -68,6 +71,12 @@ export function DocumentViewer({
       }
     };
   }, [activePage?.preview_url, zoom]);
+
+  useEffect(() => {
+    if (highlightedBox?.isFieldLocation && highlightedBox.page === pageIndex) {
+      marker.current?.scrollIntoView?.({ block: "center", inline: "nearest" });
+    }
+  }, [highlightedBox, pageIndex, displaySize.width]);
 
   const pageBoxes = [];
   if (activePage) {
@@ -199,12 +208,22 @@ export function DocumentViewer({
         </div>
       </div>
 
+      {activePage && <div className="flex flex-wrap gap-3 mb-3 text-xs text-slate-700 items-center">
+        <span className="mr-auto font-semibold">{activePage.engines_used?.map(e =>
+          ({tesseract:"Tesseract",paddle:"PaddleOCR",native_pdf:"Native PDF"}[e] || e)).join(" + ")}</span>
+        <label><input type="checkbox" checked={wordsVisible} onChange={e=>setWordsVisible(e.target.checked)}/> Text boxes</label>
+        <label><input type="checkbox" checked={heatVisible} onChange={e=>setHeatVisible(e.target.checked)}/> Finding heatmap</label>
+        {heatVisible && <p className="w-full text-amber-800">
+          {pageBoxes.some(({finding})=>finding.status==="suspicious")
+            ? "Shading shows overlapping suspicious regions, not pixel-level forgery probabilities."
+            : "No localized suspicious findings for this page."}</p>}
+      </div>}
       {!activePage ? (
         <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-10 text-center text-xs text-slate-500">
           No rendered pages available yet.
         </div>
       ) : (
-        <div className="rounded-lg border border-slate-200 bg-slate-100 overflow-auto max-h-[760px] p-4">
+        <div className="rounded-lg border border-slate-200 bg-slate-100 overflow-auto max-h-[65vh] p-4">
           <div
             className="relative block mx-auto shadow-md bg-white"
             style={{ width: `${Math.round(zoom * 100)}%`, maxWidth: `${Math.round(activePage.width * zoom)}px` }}
@@ -224,6 +243,13 @@ export function DocumentViewer({
               className="block w-full h-auto select-none"
             />
 
+            {(wordsVisible || heatVisible) && <svg aria-hidden="true" viewBox={`0 0 ${activePage.width} ${activePage.height}`}
+              className="absolute inset-0 h-full w-full pointer-events-none" preserveAspectRatio="none">
+              {heatVisible && pageBoxes.filter(({finding})=>finding.status==="suspicious").map(({box},i)=>
+                <rect key={"heat"+i} x={box.x} y={box.y} width={box.w} height={box.h} fill="#ef4444" fillOpacity=".23"/>)}
+              {wordsVisible && activePage.words?.map((word,i)=>
+                <rect key={i} x={word.x} y={word.y} width={word.w} height={word.h} stroke="#0284c7" strokeWidth="1.5" fill="none"/>)}
+            </svg>}
             {showOverlays &&
               displaySize.width > 0 &&
               displaySize.height > 0 &&
@@ -283,8 +309,7 @@ export function DocumentViewer({
               })}
 
             {/* Highlighted field location if user clicked a field chip */}
-            {showOverlays &&
-              highlightedBox &&
+            {highlightedBox &&
               highlightedBox.isFieldLocation &&
               highlightedBox.page === pageIndex &&
               displaySize.width > 0 &&
@@ -305,7 +330,7 @@ export function DocumentViewer({
                       width: `${scaled.width}px`,
                       height: `${scaled.height}px`,
                     }}
-                    className="absolute border-2 border-sky-600 bg-sky-400/20 rounded-sm pointer-events-none z-20"
+                    ref={marker} data-testid="source-marker" className="absolute border-2 border-sky-600 bg-sky-400/20 rounded-sm pointer-events-none z-20"
                   />
                 );
               })()}

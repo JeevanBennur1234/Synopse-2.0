@@ -1,0 +1,4 @@
+case,status,risk,review,total,rows,flags,seconds
+tilted_4deg,completed,medium,True,"['11,800.00']",3,typography,48.0
+blur_2px,completed,low,True,"['11,800.00']",3,,29.41
+low_resolution,completed,high,True,[],3,noise_inconsistency|typography|invoice_line_items_arithmetic,20.34

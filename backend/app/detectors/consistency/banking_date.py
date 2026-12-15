@@ -27,6 +27,17 @@ from app.schemas import BoundingBox, DetectorResult
 # IFSC regex: 4 alphabetic characters, followed by '0', followed by 6 alphanumeric characters
 IFSC_REGEX = re.compile(r"^[A-Z]{4}0[A-Z0-9]{6}$")
 
+
+def _ifsc_ocr_alternatives(candidate: str) -> list[str]:
+    """Generate only structural O/0 alternatives for ambiguous IFSC OCR."""
+    candidate = candidate.upper().strip()
+    alternatives: list[str] = []
+    if len(candidate) == 11 and candidate[4] == "O":
+        alternative = candidate[:4] + "0" + candidate[5:]
+        if IFSC_REGEX.fullmatch(alternative):
+            alternatives.append(alternative)
+    return alternatives
+
 # Date pattern extractors for DD/MM/YYYY, YYYY-MM-DD, etc.
 DATE_DMY_RE = re.compile(r"^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$")
 DATE_YMD_RE = re.compile(r"^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})$")
@@ -280,19 +291,35 @@ def validate_date_and_banking(fields: dict[str, Any]) -> list[DetectorResult]:
                     )
                 )
             else:
-                results.append(
-                    DetectorResult(
-                        name="ifsc_validation",
-                        score=0.35 if is_low_ocr else 0.85,
-                        confidence=round(ocr_conf, 2) if is_low_ocr else 0.85,
-                        status="inconclusive" if is_low_ocr else "suspicious",
-                        evidence=(
-                            f"IFSC candidate '{cand_ifsc}' violates 11-character structural pattern (4 letters, '0', 6 alphanumeric characters)."
-                            + (" OCR confidence is low, indicating potential character misread." if is_low_ocr else "")
-                        ),
-                        boxes=ifsc_boxes,
+                alternatives = _ifsc_ocr_alternatives(cand_ifsc)
+                if alternatives:
+                    results.append(
+                        DetectorResult(
+                            name="ifsc_validation",
+                            score=0.0,
+                            confidence=round(ocr_conf, 2) if ocr_conf is not None else 0.65,
+                            status="inconclusive",
+                            evidence=(
+                                f"IFSC OCR reading '{cand_ifsc}' uses 'O' at the reserved fifth position. "
+                                f"Possible structural reading is '{alternatives[0]}'; manual verification is required."
+                            ),
+                            boxes=ifsc_boxes,
+                        )
                     )
-                )
+                else:
+                    results.append(
+                        DetectorResult(
+                            name="ifsc_validation",
+                            score=0.35 if is_low_ocr else 0.85,
+                            confidence=round(ocr_conf, 2) if is_low_ocr else 0.85,
+                            status="inconclusive" if is_low_ocr else "suspicious",
+                            evidence=(
+                                f"IFSC candidate '{cand_ifsc}' violates 11-character structural pattern (4 letters, '0', 6 alphanumeric characters)."
+                                + (" OCR confidence is low, indicating potential character misread." if is_low_ocr else "")
+                            ),
+                            boxes=ifsc_boxes,
+                        )
+                    )
 
     # 4. Bank Statement Transactions & Running Balance
     transactions = fields.get("_bank_transactions")
@@ -313,15 +340,21 @@ def validate_date_and_banking(fields: dict[str, Any]) -> list[DetectorResult]:
     else:
         txn_boxes: list[BoundingBox] = []
         txn_errors: list[str] = []
+        txn_unresolved: list[str] = []
         total_debits = Decimal("0.00")
         total_credits = Decimal("0.00")
         prev_balance: Decimal | None = op_balance if op_status == "resolved" else None
+        if op_status != "resolved":
+            txn_unresolved.append(f"opening balance is {op_status}")
+        if cl_status != "resolved":
+            txn_unresolved.append(f"closing balance is {cl_status}")
 
         for idx, txn in enumerate(transactions):
             if not isinstance(txn, dict):
+                txn_unresolved.append(f"transaction row {idx + 1} is unreadable")
                 continue
-            debit = parse_decimal_candidate(txn.get("debit")) or Decimal("0.00")
-            credit = parse_decimal_candidate(txn.get("credit")) or Decimal("0.00")
+            debit = parse_decimal_candidate(txn.get("debit"))
+            credit = parse_decimal_candidate(txn.get("credit"))
             balance = parse_decimal_candidate(txn.get("balance"))
             page_idx = txn.get("page", 0)
 
@@ -334,10 +367,30 @@ def validate_date_and_banking(fields: dict[str, Any]) -> list[DetectorResult]:
                 except (ValueError, TypeError):
                     pass
 
+            row_has_unresolved_amount = False
+            if debit is None:
+                txn_unresolved.append(f"row {idx + 1} debit is missing, ambiguous, or invalid")
+                row_has_unresolved_amount = True
+            if credit is None:
+                txn_unresolved.append(f"row {idx + 1} credit is missing, ambiguous, or invalid")
+                row_has_unresolved_amount = True
+            if balance is None:
+                txn_unresolved.append(f"row {idx + 1} balance is missing, ambiguous, or invalid")
+                row_has_unresolved_amount = True
+
+            if row_has_unresolved_amount:
+                if balance is not None:
+                    prev_balance = balance
+                else:
+                    prev_balance = None
+                continue
+
+            if debit is None or credit is None or balance is None:
+                continue
             total_debits += debit
             total_credits += credit
 
-            if prev_balance is not None and balance is not None:
+            if prev_balance is not None:
                 expected_balance = prev_balance + credit - debit
                 diff = abs(balance - expected_balance)
                 if diff > LINE_ITEM_TOLERANCE:
@@ -346,11 +399,16 @@ def validate_date_and_banking(fields: dict[str, Any]) -> list[DetectorResult]:
                         f"'{desc}' (row {idx+1}): previous balance {prev_balance} + credit {credit} - debit {debit} = {expected_balance}, but statement reported balance {balance} (diff: {diff})"
                     )
 
-            if balance is not None:
-                prev_balance = balance
+            prev_balance = balance
 
         # Opening and closing balance check
-        if op_status == "resolved" and cl_status == "resolved" and op_balance is not None and cl_balance is not None:
+        if (
+            not txn_unresolved
+            and op_status == "resolved"
+            and cl_status == "resolved"
+            and op_balance is not None
+            and cl_balance is not None
+        ):
             expected_cl = op_balance + total_credits - total_debits
             diff_cl = abs(cl_balance - expected_cl)
             if diff_cl > LINE_ITEM_TOLERANCE:
@@ -368,6 +426,20 @@ def validate_date_and_banking(fields: dict[str, Any]) -> list[DetectorResult]:
                     evidence=(
                         "Bank transaction balance discrepancies detected: " + "; ".join(txn_errors)
                         + ". Note: unusual transaction sequences alone do not prove fraud."
+                    ),
+                    boxes=txn_boxes,
+                )
+            )
+        elif txn_unresolved:
+            results.append(
+                DetectorResult(
+                    name="bank_statement_balance_consistency",
+                    score=0.0,
+                    confidence=0.0,
+                    status="inconclusive",
+                    evidence=(
+                        "Bank balance validation was withheld because financial values are incomplete or ambiguous: "
+                        + "; ".join(txn_unresolved)
                     ),
                     boxes=txn_boxes,
                 )

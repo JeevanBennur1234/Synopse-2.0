@@ -71,6 +71,33 @@ def test_ela_alone_never_produces_high():
     ela_f = meta["annotated_runs"][0]["findings"][0]
     assert ela_f["severity"] == "suspicious"
 
+def test_missing_and_low_confidence_consistency_evidence_stays_inconclusive():
+    runs = [
+        dict(engine="visual", status="completed", findings=[dict(name="copy_move", score=0.0, confidence=0.9, status="passed")]),
+        dict(engine="file_forensics", status="completed", findings=[dict(name="pdf_metadata_integrity", score=0.0, confidence=0.9, status="passed")]),
+        dict(engine="consistency", status="completed", findings=[
+            dict(name="invoice_arithmetic_consistency", score=0.0, confidence=0.0, status="inconclusive"),
+            dict(name="gstin_validation", score=0.30, confidence=0.45, status="inconclusive"),
+        ]),
+    ]
+    risk, meta = evaluate(runs)
+    assert risk["risk_level"] == "inconclusive"
+    assert risk["risk_score"] is None
+    assert meta["strong_group_count"] == 0
+
+
+def test_correlated_financial_suspicious_findings_count_once():
+    runs = [
+        dict(engine="consistency", status="completed", findings=[
+            dict(name="invoice_arithmetic_consistency", score=0.80, confidence=0.85, status="suspicious"),
+            dict(name="invoice_line_items_arithmetic", score=0.75, confidence=0.85, status="suspicious"),
+            dict(name="cgst_sgst_symmetry", score=0.80, confidence=0.85, status="suspicious"),
+        ]),
+    ]
+    risk, meta = evaluate(runs)
+    assert meta["strong_group_count"] == 1
+
+
 def test_mixed_inconclusive_needs_review_not_low():
     runs = [
         dict(engine="visual", status="completed", findings=[dict(name="copy_move", score=0.0, confidence=0.7, status="passed")]),

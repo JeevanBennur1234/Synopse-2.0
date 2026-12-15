@@ -75,6 +75,8 @@ function RegionPreview({ page, box, label }) {
   );
 }
 
+import { Items } from "./Verification";
+
 export function PrintableReport({ result, filename, isDemoMode, onClose }) {
   const riskKey = RISK_STYLES[result.risk_level]
     ? result.risk_level
@@ -213,6 +215,11 @@ export function PrintableReport({ result, filename, isDemoMode, onClose }) {
 
           <EvidenceSummary result={result} />
 
+          {!!result.manual_review_reasons?.length && <section className="p-4 bg-amber-50 text-sm">
+            <h3 className="font-bold">Manual review required</h3>
+            {result.manual_review_reasons.map((reason,i)=><p key={i}>{reason}</p>)}
+          </section>}
+          {(result.table_status || result.line_items?.length > 0) && <Items result={result}/>}
           {/* Findings */}
           <div className="print-break-inside-avoid">
             <h3 className="text-sm font-bold text-slate-900 mb-2">

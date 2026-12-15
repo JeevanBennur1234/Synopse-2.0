@@ -131,7 +131,7 @@ def test_mixed_native_and_ocr_pdf_preserves_native_gstin_tampering():
     assert gst_res.status == "suspicious"
 
 
-def test_ocr_only_gstin_still_softened_to_inconclusive():
+def test_reliable_ocr_gstin_inconsistency_remains_suspicious():
     fields = {
         "gstin": ["29AABCU96O3R1ZM"],
         "_pages": [{"page": 0, "method": "ocr", "text": "GSTIN: 29AABCU96O3R1ZM"}],
@@ -142,6 +142,26 @@ def test_ocr_only_gstin_still_softened_to_inconclusive():
                     "page": 0,
                     "bbox": [20, 20, 120, 18],
                     "confidence": 0.90,
+                }
+            ]
+        },
+    }
+    results = analyze(Path("scan.png"), [], fields)
+    gst_res = next(r for r in results if r.name == "gstin_validation")
+    assert gst_res.status == "suspicious"
+
+
+def test_low_confidence_ocr_gstin_inconsistency_is_inconclusive():
+    fields = {
+        "gstin": ["29AABCU96O3R1ZM"],
+        "_pages": [{"page": 0, "method": "ocr", "text": "GSTIN: 29AABCU96O3R1ZM"}],
+        "_field_locations": {
+            "gstin": [
+                {
+                    "value": "29AABCU96O3R1ZM",
+                    "page": 0,
+                    "bbox": [20, 20, 120, 18],
+                    "confidence": 0.42,
                 }
             ]
         },
